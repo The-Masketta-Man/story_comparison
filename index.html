@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Поиск похожих рассказов</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { font-family: Arial, sans-serif; background: #f4f4f9; padding: 24px; color: #263445; line-height: 1.5; }
+        .container { max-width: 900px; margin: 0 auto; background: white; padding: 30px; border-radius: 10px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); }
+        h1 { color: #333; font-size: 26px; line-height: 1.3; }
+        h2 { font-size: 19px; overflow-wrap: anywhere; }
+        .input-group { display: flex; gap: 10px; margin-bottom: 20px; }
+        input { flex: 1; min-width: 0; padding: 10px; font-size: 16px; border: 1px solid #ccc; border-radius: 5px; }
+        button { padding: 10px 20px; background: #2676ac; color: white; border: none; border-radius: 5px; cursor: pointer; }
+        button:hover { background: #205d86; }
+        button:disabled { opacity: .6; cursor: wait; }
+        .story-card { border: 1px solid #ddd; padding: 18px; margin-bottom: 15px; border-radius: 7px; background: #fafafa; overflow-wrap: anywhere; }
+        .story-card h3 { margin: 0 0 10px 0; color: #2c3e50; font-size: 17px; }
+        .score { color: #24784b; font-weight: bold; margin-bottom: 8px; }
+        .muted { font-size: 13px; color: #5d6875; }
+        .error { color: #ad2935; }
+        details { border-top: 1px solid #ddd; padding-top: 12px; margin-top: 14px; }
+        summary { font-weight: bold; cursor: pointer; color: #205d86; }
+        h4 { margin: 16px 0 4px; }
+        .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+        .chip { background: #e8eef5; border-radius: 5px; padding: 4px 8px; font-size: 14px; }
+        .chip code { white-space: pre-wrap; }
+        .sentence-pair { background: white; border: 1px solid #ddd; border-radius: 6px; padding: 12px; margin: 9px 0; }
+        .sentence-pair p { margin: 5px 0 10px; white-space: pre-wrap; }
+        .local-score { color: #205d86; font-size: 13px; font-weight: bold; }
+        .style-panel { margin: 15px 0 6px; padding: 14px; border: 1px solid #dce3eb; border-radius: 6px; background: white; }
+        .style-panel h4 { margin: 0 0 6px; }
+        .style-legend { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 10px 0; font-size: 13px; }
+        .legend-key { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; }
+        .style-source { background: #527fae; }
+        .style-match { background: #bc853c; }
+        .style-metric { padding: 9px 0; border-top: 1px solid #edf0f3; }
+        .style-label { font-weight: bold; font-size: 14px; margin-bottom: 5px; }
+        .style-bar-row { display: grid; grid-template-columns: minmax(0, 1fr) 100px; gap: 10px; align-items: center; margin: 4px 0; }
+        .style-track { background: #edf0f3; height: 8px; border-radius: 4px; overflow: hidden; }
+        .style-fill { height: 100%; border-radius: 4px; }
+        .style-value { text-align: right; font-size: 13px; font-variant-numeric: tabular-nums; }
+        .style-note { margin: 8px 0 0; }
+        @media (max-width: 540px) { body { padding: 8px; } .container { padding: 16px; } .input-group { flex-direction: column; } }
+        /* Исходный рассказ */
+        .source-story-container {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-left: 5px solid #527fae; /* Синяя полоса слева */
+            padding: 16px 20px;
+            border-radius: 6px;
+            margin-bottom: 20px;
+            transition: box-shadow 0.3s ease, transform 0.3s ease;
+        }
+        .source-story-container:hover {
+            box-shadow: 0 6px 16px rgba(38, 118, 172, 0.08);
+            transform: translateX(4px); /* Легкий сдвиг вправо */
+        }
+        .source-story-container h2 {
+            margin: 0 0 4px 0;
+            font-size: 20px;
+        }
+        .source-meta {
+            font-size: 14px;
+            color: #64748b;
+            font-weight: 500;
+            margin-bottom: 8px;
+        }
+
+        /* эффекты */
+        .story-card {
+            transition: transform 0.3s ease, box-shadow 0.3s ease, border-color 0.3s ease;
+        }
+        .story-card:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 12px 24px rgba(38, 118, 172, 0.1);
+            border-color: #dce3eb;
+        }
+
+        /* название и выпадающие данные*/
+        .title-wrapper {
+            position: relative;
+            display: block;
+            margin-bottom: 10px;
+            width: fit-content;
+        }
+        .title-wrapper h3 {
+            margin: 0;
+            padding: 2px 6px;
+            margin-left: -6px;
+            display: inline-block;
+            border-radius: 4px;
+            transition: color 0.25s ease, background-color 0.25s ease;
+            cursor: crosshair; /* курсор-прицел */
+        }
+        /* синий маркер при наведении на само название */
+        .title-wrapper:hover h3 {
+            color: #154a70;
+            background-color: #e6f2fa;
+        }
+
+        /* скрытый блок с автором и конкурсом */
+        .title-meta {
+            font-size: 13px;
+            color: #475569;
+            background: #f1f5f9;
+            padding: 6px 10px;
+            border-radius: 4px;
+            margin-top: 4px;
+            max-height: 0;
+            opacity: 0;
+            overflow: hidden;
+            transform: translateY(-5px);
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            border-left: 2px solid #94a3b8;
+        }
+        /* появление блока при наведении на название */
+        .title-wrapper:hover .title-meta {
+            max-height: 60px;
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        /* процент сходства зелёный */
+        .score {
+            transition: transform 0.25s ease, color 0.25s ease, text-shadow 0.25s ease;
+            display: inline-block;
+            margin-bottom: 8px;
+        }
+        .score:hover {
+            color: #1e6e42;
+            transform: scale(1.03);
+            text-shadow: 0 0 8px rgba(36, 120, 75, 0.2);
+            cursor: default;
+        }
+
+        /* n-граммы фиолетовые */
+        .chip {
+            transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .chip:hover {
+            background-color: #f3e8f9;
+            border-color: #d5b8e8;
+            color: #6b2c8a;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(142, 68, 173, 0.15);
+            cursor: pointer;
+        }
+
+        /* пары предложений зелёненькие*/
+        .sentence-pair {
+            transition: all 0.3s ease;
+            border: 1px solid transparent;
+        }
+        .sentence-pair:hover {
+            background-color: #e6f7f6;
+            border-color: #b2e1de;
+            box-shadow: inset 0 0 10px rgba(22, 160, 133, 0.05);
+        }
+        .sentence-pair p {
+            transition: background-color 0.25s ease;
+            padding: 4px 6px;
+            border-radius: 4px;
+            cursor: text;
+        }
+        .sentence-pair p:hover {
+            background-color: #ccf0eb;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Поиск похожих рассказов (Анализ стиля)</h1>
+        <p>Введи ID рассказа из базы (например, <b>6b0321ddd6258d0307aa09e7</b>):</p>
+        <form class="input-group" id="searchForm">
+            <input type="text" id="storyId" aria-label="ID рассказа" placeholder="Вставь ObjectId сюда..." required>
+            <button type="submit" id="searchButton">Найти</button>
+        </form>
+        <p class="muted">Оценка отражает близость символьных TF-IDF-векторов, а не вероятность общего авторства. Слова и предложения приводятся как дополнительные примеры.</p>
+        <div id="results" aria-live="polite"></div>
+    </div>
+    <script>
+        // вставка текста из базы через textContent
+        function add(parent, tag, text, className) {
+            const el = document.createElement(tag);
+            if (text !== undefined) el.textContent = text;
+            if (className) el.className = className;
+            parent.appendChild(el);
+            return el;
+        }
+        const styleMetrics = [
+            ['sentence_count', 'Количество предложений', '', 0, false],
+            ['word_count', 'Количество слов', '', 0, false],
+            ['avg_sentence_words', 'Средняя длина предложения', ' слов', 1, false],
+            ['avg_word_length', 'Средняя длина слова', ' букв', 1, false],
+            ['dialogue_percent', 'Доля прямой речи (оценка)', '%', 1, true],
+            ['lexical_diversity_percent', 'Лексическое разнообразие (TTR)', '%', 1, true],
+            ['question_percent', 'Доля вопросительных предложений', '%', 1, true]
+        ];
+        function formatStyle(value, suffix, digits) {
+            if (!Number.isFinite(value)) return '—';
+            return value.toLocaleString('ru-RU', {minimumFractionDigits: digits, maximumFractionDigits: digits}) + suffix;
+        }
+        function renderStyle(card, source, match) {
+            if (!source || !match) return;
+            const panel = add(card, 'section', undefined, 'style-panel');
+            add(panel, 'h4', 'Сравнение стилометрических характеристик');
+            add(panel, 'p', 'Дополнительная статистика. Эти показатели не участвуют в расчёте сходства по модели.', 'muted style-note');
+            const legend = add(panel, 'div', undefined, 'style-legend');
+            [['Исходный рассказ', 'style-source'], ['Похожий рассказ', 'style-match']].forEach(([name, cls]) => {
+                const key = add(legend, 'span');
+                add(key, 'span', undefined, `legend-key ${cls}`);
+                add(key, 'span', name);
+            });
+            styleMetrics.forEach(([key, label, suffix, digits, percent]) => {
+                const metric = add(panel, 'div', undefined, 'style-metric');
+                add(metric, 'div', label, 'style-label');
+                const values = [source[key], match[key]];
+                const max = percent ? 100 : Math.max(0, ...values.filter(Number.isFinite)) || 1;
+                values.forEach((value, i) => {
+                    const row = add(metric, 'div', undefined, 'style-bar-row');
+                    const track = add(row, 'div', undefined, 'style-track');
+                    track.setAttribute('aria-hidden', 'true');
+                    const fill = add(track, 'div', undefined, `style-fill ${i === 0 ? 'style-source' : 'style-match'}`);
+                    fill.style.width = `${Number.isFinite(value) ? Math.min(100, Math.max(0, value / max * 100)) : 0}%`;
+                    const displayed = formatStyle(value, suffix, digits);
+                    const number = add(row, 'div', displayed, 'style-value');
+                    number.setAttribute('aria-label', `${i === 0 ? 'Исходный рассказ' : 'Похожий рассказ'}: ${displayed}`);
+                });
+            });
+            add(panel, 'p', 'Для абсолютных показателей шкала каждой строки своя; проценты показаны на шкале 0–100%.', 'muted style-note');
+            add(panel, 'p', 'Предложения считаются по знакам конца предложения и переносам строк, включая короткие реплики; сокращения могут влиять на точность. Слова — последовательности букв, дефис разделяет слова.', 'muted style-note');
+            add(panel, 'p', 'Прямая речь: доля слов в строках, начинающихся с диалогового тире; может включать слова автора и пропускать речь в кавычках. TTR — доля различных словоформ (без учёта регистра, ё = е); зависит от длины текста. Вопросительные предложения — сегменты с вопросительным знаком в конце.', 'muted style-note');
+        }
+        function renderExplanation(card, explanation, expanded) {
+            if (!explanation) return;
+            const details = add(card, 'details');
+            details.open = expanded;
+            add(details, 'summary', 'Почему рассказы похожи?');
+
+            add(details, 'h4', 'Наиболее значимые N-граммы');
+            add(details, 'div', 'Вклад в общее сходство; ␣ обозначает пробел. Все признаки вместе дают 100% вклада при ненулевой оценке.', 'muted');
+            const grams = add(details, 'div', undefined, 'chips');
+            explanation.ngrams.forEach(g => {
+                const chip = add(grams, 'span', undefined, 'chip');
+                add(chip, 'code', g.ngram.replace(/ /g, '␣'));
+                add(chip, 'span', ` · ${g.share_percent.toFixed(2)}%`);
+            });
+            if (!explanation.ngrams.length) add(grams, 'span', 'Общие признаки не найдены.', 'muted');
+            else add(details, 'div', `Показанные N-граммы объясняют ${explanation.top_ngrams_share_percent.toFixed(2)}% общей оценки. Остальное приходится на другие признаки.`, 'muted');
+
+            add(details, 'h4', 'Общие ключевые слова');
+            add(details, 'div', 'Слова ранжированы по вкладам входящих в них N-грамм (вспомогательная оценка). В скобках — число употреблений в исходном / похожем рассказе.', 'muted');
+            const words = add(details, 'div', undefined, 'chips');
+            explanation.words.forEach(w => add(words, 'span', `${w.word} (${w.count_source} / ${w.count_match})`, 'chip'));
+            if (!explanation.words.length) add(words, 'span', 'Общие слова не найдены.', 'muted');
+
+            add(details, 'h4', 'Похожие предложения');
+            add(details, 'div', 'Сходство каждой пары рассчитано отдельно в том же TF-IDF-пространстве. Эти проценты не входят напрямую в общую оценку.', 'muted');
+            explanation.sentences.forEach(pair => {
+                const box = add(details, 'div', undefined, 'sentence-pair');
+                add(box, 'div', `Сходство предложений: ${(pair.score * 100).toFixed(1)}%`, 'local-score');
+                add(box, 'strong', 'Исходный рассказ');
+                add(box, 'p', pair.source_sentence);
+                add(box, 'strong', 'Похожий рассказ');
+                add(box, 'p', pair.match_sentence);
+            });
+            if (!explanation.sentences.length) add(details, 'p', 'Подходящие пары не найдены.', 'muted');
+        }
+        async function findSimilar(event) {
+            event.preventDefault();
+            const id = document.getElementById('storyId').value.trim();
+            const results = document.getElementById('results');
+            const button = document.getElementById('searchButton');
+            if (!id) return;
+            results.replaceChildren();
+            add(results, 'p', 'Анализируем стиль и подбираем объяснения…');
+            button.disabled = true;
+            try {
+                const response = await fetch(`/stories/${encodeURIComponent(id)}/similar`);
+                const data = await response.json();
+                results.replaceChildren();
+                if (!response.ok) {
+                    add(results, 'p', `Ошибка: ${data.detail || 'Не найдено'}`, 'error');
+                    return;
+                }
+                                // вывод исходного рассказа
+                const sourceBox = add(results, 'div', undefined, 'source-story-container');
+                add(sourceBox, 'h2', `Исходный рассказ: ${data.story.title}`);
+                // Добавляем автора и конкурс для исходного рассказа
+                add(sourceBox, 'div', `Автор: ${data.story.author || 'Неизвестен'} · Конкурс: ${data.story.contest || 'Неизвестен'}`, 'source-meta');
+                if (data.story.style) {
+                    add(sourceBox, 'p', `Предложений: ${formatStyle(data.story.style.sentence_count, '', 0)} · Слов: ${formatStyle(data.story.style.word_count, '', 0)}`, 'muted');
+                }
+
+                add(results, 'hr', undefined, 'muted');
+                add(results, 'h2', 'Похожие рассказы');
+                if (!data.similar.length) add(results, 'p', 'Других рассказов в индексе нет.');
+
+                // вывод похожих рассказов
+                data.similar.forEach((item, index) => {
+                    const card = add(results, 'article', undefined, 'story-card');
+
+                    // обертка для названия, чтобы при наведении выпадали метаданные
+                    const titleWrap = add(card, 'div', undefined, 'title-wrapper');
+                    add(titleWrap, 'h3', item.story.title);
+                    // скрытый блок, который появится при наведении
+                    add(titleWrap, 'div', `Автор: ${item.story.author || 'Неизвестен'} | Конкурс: ${item.story.contest || 'Неизвестен'}`, 'title-meta');
+
+                    add(card, 'div', `Сходство по модели: ${(item.score * 100).toFixed(1)}%`, 'score');
+                    add(card, 'div', `ID: ${item.story.id}`, 'muted');
+                    renderStyle(card, data.story.style, item.story.style);
+                    renderExplanation(card, item.explanation, index === 0);
+                });
+            } catch (error) {
+                results.replaceChildren();
+                add(results, 'p', 'Не удалось получить результаты. Проверь, запущен ли app.py.', 'error');
+            } finally {
+                button.disabled = false;
+            }
+        }
+        document.getElementById('searchForm').addEventListener('submit', findSimilar);
+    </script>
+</body>
+</html>
